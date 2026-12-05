@@ -68,6 +68,7 @@ func run() error {
 			}
 			var registry httpserver.PushDevices
 			var pushDeviceManager *pushdevices.Manager
+			var pushDispatch reminders.PushDispatchDependencies
 			if cfg.PushRegistry != nil {
 				devices, err := pushdevices.NewRegistry(db, *cfg.PushRegistry)
 				if err != nil {
@@ -96,6 +97,16 @@ func run() error {
 				if err := pushDeviceManager.Start(ctx); err != nil {
 					return err
 				}
+				pushDispatch = reminders.PushDispatchDependencies{
+					Authorize: func(ctx context.Context, installationID, bindingID string, userID uint64) (reminders.PushAddress, bool, error) {
+						address, allowed, err := pushDeviceManager.Authorize(ctx, installationID, bindingID, userID)
+						return reminders.PushAddress{
+							Version: address.Version, Platform: address.Platform, Provider: address.Provider,
+							ProviderProject: address.ProviderProject, Environment: address.Environment, ProviderToken: address.ProviderToken,
+						}, allowed, err
+					},
+					Invalidate: devices.InvalidateAddressTx,
+				}
 				defer func() {
 					if err := pushDeviceManager.Stop(cfg.HTTPShutdownTimeout); err != nil {
 						logger.Warn("push device manager завершился по таймауту", "ошибка", err)
@@ -103,11 +114,14 @@ func run() error {
 					}
 				}()
 			}
+			reminderManager, err := reminders.NewManagerWithPush(cfg, logger, db, nil, nil, pushDispatch)
+			if err != nil {
+				return err
+			}
 			lifecycleManager := lifecycle.NewManager(cfg, logger, db, nil)
 			if err := lifecycleManager.Start(ctx); err != nil {
 				return err
 			}
-			reminderManager := reminders.NewManager(cfg, logger, db, nil)
 			if err := reminderManager.Start(ctx); err != nil {
 				_ = lifecycleManager.Stop(cfg.HTTPShutdownTimeout)
 				return err

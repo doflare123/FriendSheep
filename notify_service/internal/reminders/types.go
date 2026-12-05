@@ -30,6 +30,7 @@ const (
 	DeliveryStateTerminalFailed = "terminal_failed"
 
 	ChannelCodeInApp = "in_app"
+	ChannelCodePush  = "push"
 
 	ErrorCodeInvalidInternalToken = "invalid_internal_token"
 	ErrorCodeEventNotFound        = "event_not_found"
@@ -47,6 +48,12 @@ const (
 	ErrorCodeInvalidUserID        = "invalid_user_id"
 	ErrorCodeInvalidLimit         = "invalid_limit"
 	ErrorCodeInvalidUnreadFilter  = "invalid_unread_filter"
+	ErrorCodePushBindingInactive  = "push_binding_inactive"
+	ErrorCodePushDeliveryExpired  = "push_delivery_expired"
+	ErrorCodePushScheduleStale    = "push_schedule_stale"
+	ErrorCodePushAddressInvalid   = "push_address_invalid"
+	ErrorCodePushAddressChanged   = "push_address_changed"
+	ErrorCodePushAdmission        = "push_admission_error"
 )
 
 type ReminderIntent struct {
@@ -134,8 +141,22 @@ type DeliveryTarget struct {
 	LastErrorCode     string
 	ProviderMessageID string
 	IdempotencyKey    string
+	InstallationID    string
+	BindingID         string
+	SendUntil         *time.Time
 	Notification      NotificationRecord
 }
+
+type PushGateStatus string
+
+const (
+	PushGateAllowed         PushGateStatus = "allowed"
+	PushGateLeaseLost       PushGateStatus = "lease_lost"
+	PushGateExpired         PushGateStatus = "expired"
+	PushGateStaleSchedule   PushGateStatus = "stale_schedule"
+	PushGateBindingInactive PushGateStatus = "binding_inactive"
+	PushGateAddressChanged  PushGateStatus = "address_changed"
+)
 
 type NotificationPage struct {
 	Items      []NotificationRecord `json:"items"`

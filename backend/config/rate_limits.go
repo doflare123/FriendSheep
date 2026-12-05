@@ -201,6 +201,7 @@ func applyConfigDefaults() {
 	viper.SetDefault("NOTIFY_SERVICE_HTTP_TIMEOUT", "5s")
 	viper.SetDefault("NOTIFY_PUSH_PROVIDER_PROJECT", "")
 	viper.SetDefault("NOTIFY_PUSH_ENVIRONMENT", "")
+	viper.SetDefault("NOTIFY_EVENT_REMINDER_PUSH_ENABLED", false)
 	viper.SetDefault("JWT_ACCESS_TTL", "20m")
 	viper.SetDefault("AUTH_REFRESH_TTL", "720h")
 	viper.SetDefault("JWT_CLOCK_SKEW", "30s")

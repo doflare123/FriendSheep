@@ -2,9 +2,11 @@ package reminders
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
+	"time"
 )
 
 var channelCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
@@ -17,13 +19,16 @@ type DeliveryRequest struct {
 	TargetID       int64
 	Notification   NotificationRecord
 	IdempotencyKey string
+	PushAddress    *PushAddress
+	SendUntil      *time.Time
 }
 
 type DeliveryError struct {
-	Code      string
-	Retryable bool
-	Terminal  bool
-	Cause     error
+	Code           string
+	Retryable      bool
+	Terminal       bool
+	InvalidAddress bool
+	Cause          error
 }
 
 func (e *DeliveryError) Error() string {
@@ -106,4 +111,69 @@ func (InAppChannel) Code() string {
 
 func (InAppChannel) Deliver(context.Context, DeliveryRequest) (DeliveryResult, error) {
 	return DeliveryResult{}, nil
+}
+
+// PushAddress существует в reminders как transport-значение, чтобы пакет не
+// зависел от реализации реестра устройств.
+type PushAddress struct {
+	Version         string
+	Platform        string
+	Provider        string
+	ProviderProject string
+	Environment     string
+	ProviderToken   string
+}
+
+type PushMessage struct {
+	Platform        string
+	Provider        string
+	ProviderProject string
+	Environment     string
+	ProviderToken   string
+	Title           string
+	Body            string
+	Data            map[string]string
+	SendUntil       time.Time
+	IdempotencyKey  string
+}
+
+type PushSender interface {
+	Send(context.Context, PushMessage) (DeliveryResult, error)
+}
+
+// PushChannel формирует нейтральное сообщение. Реальный provider adapter и его
+// credentials намеренно не входят в четвёртый заход.
+type PushChannel struct {
+	sender PushSender
+}
+
+func NewPushChannel(sender PushSender) (*PushChannel, error) {
+	if sender == nil {
+		return nil, errors.New("push sender не настроен")
+	}
+	return &PushChannel{sender: sender}, nil
+}
+
+func (*PushChannel) Code() string { return ChannelCodePush }
+
+func (c *PushChannel) Deliver(ctx context.Context, request DeliveryRequest) (DeliveryResult, error) {
+	if c == nil || c.sender == nil || request.PushAddress == nil || request.SendUntil == nil {
+		return DeliveryResult{}, &DeliveryError{Code: ErrorCodePushAdmission, Terminal: true}
+	}
+	return c.sender.Send(ctx, PushMessage{
+		Platform:        request.PushAddress.Platform,
+		Provider:        request.PushAddress.Provider,
+		ProviderProject: request.PushAddress.ProviderProject,
+		Environment:     request.PushAddress.Environment,
+		ProviderToken:   request.PushAddress.ProviderToken,
+		Title:           "friendSheep",
+		Body:            "У вас новое уведомление",
+		Data: map[string]string{
+			"schemaVersion":  "1",
+			"notificationId": request.Notification.ID,
+			"action":         "open_notification",
+		},
+		SendUntil:      *request.SendUntil,
+		IdempotencyKey: request.IdempotencyKey,
+	})
 }

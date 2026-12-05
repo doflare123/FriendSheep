@@ -41,13 +41,24 @@ func TestRegistryPostgresReconciliationPagesAndConditionallyDetaches(t *testing.
 		t.Fatal(err)
 	}
 
-	page, err := registry.ListBindingsForReconciliation(context.Background(), "", 1)
-	if err != nil || len(page) != 1 {
-		t.Fatalf("первая страница = %#v, %v", page, err)
+	seen := make(map[string]bool)
+	after := ""
+	for {
+		page, err := registry.ListBindingsForReconciliation(context.Background(), after, 1)
+		if err != nil || len(page) > 1 {
+			t.Fatalf("страница после %q = %#v, %v", after, page, err)
+		}
+		if len(page) == 0 {
+			break
+		}
+		after = page[0].InstallationID
+		if seen[after] {
+			t.Fatalf("установка %q повторилась при обходе страниц", after)
+		}
+		seen[after] = true
 	}
-	next, err := registry.ListBindingsForReconciliation(context.Background(), page[0].InstallationID, 1)
-	if err != nil || len(next) != 1 || next[0].InstallationID <= page[0].InstallationID {
-		t.Fatalf("вторая страница = %#v, %v", next, err)
+	if !seen[firstID] || !seen[secondID] {
+		t.Fatalf("обход пропустил привязку: active=%t, invalid_address=%t", seen[firstID], seen[secondID])
 	}
 
 	stale := firstBindings[0]

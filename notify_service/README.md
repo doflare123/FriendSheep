@@ -15,8 +15,8 @@
 Монолит остаётся источником истины для Event/User, участников, пользовательской
 авторизации и preferences. Сервисы не импортируют реализацию друг друга и не
 обращаются к чужой БД. В P0.3 зарегистрирован только канал `in_app`: успешная
-доставка означает атомарное сохранение inbox record и delivery result. Telegram,
-FCM/Firebase, email, device registration и пользовательский JWT отсутствуют.
+доставка означает атомарное сохранение inbox record и delivery result. Реестр
+устройств принимает адреса FCM для будущей отправки.
 
 ## Запуск
 
@@ -36,6 +36,16 @@ lease должен превышать HTTP timeout. Source polling сохран�
 `NOTIFY_MONOLITH_HTTP_TIMEOUT`. Перед production deployment измерьте обработку
 максимального мероприятия на целевой инфраструктуре с запасом к timeout.
 
+### Реестр устройств
+
+Реестр включается при заполнении всех пяти `NOTIFY_PUSH_*` из `.env.example`.
+`NOTIFY_PUSH_ALLOWED_SCOPES` задаёт пары `project:environment` через запятую.
+Три ключа должны быть разными. Для каждого сгенерируйте 32 случайных байта,
+закодируйте их в base64url без `=` и сохраните в хранилище секретов. Реплики,
+работающие с одной БД, используют одинаковые ключи и ID ключа шифрования.
+Сохраните этот набор при перезапуске для чтения адресов и повторов команд.
+При пустом наборе реестр выключен, при частичной настройке запуск отклоняется.
+
 ## HTTP API
 
 - `GET /health` сообщает, что HTTP-процесс работает.
@@ -45,6 +55,10 @@ lease должен превышать HTTP timeout. Source polling сохран�
   `PATCH /internal/v1/users/{userId}/notifications/{notificationId}/read`
   доступны только с `X-Internal-Token`. Их вызывает монолит после проверки
   пользовательского JWT; сам `notify_service` JWT не принимает.
+- `PUT /internal/v1/push-devices/{installationId}` регистрирует или обновляет
+  установку, `POST /internal/v1/push-devices/{installationId}/detach` отвязывает её.
+  Оба маршрута требуют `X-Internal-Token` и `X-Installation-Secret`. Включение и
+  версии привязки описаны в [контракте v1](../backend/docs/mobile_push_contract_v1.md).
 
 Стабильная cursor pagination использует `(created_at DESC, id DESC)`. Отметка
 прочитанным проверяет ownership, идемпотентна и не заменяет исходный `readAt`.

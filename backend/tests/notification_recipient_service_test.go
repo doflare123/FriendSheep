@@ -67,6 +67,22 @@ func TestDefaultEventReminderPreferenceEnablesEveryCanonicalOffsetForInAppOnly(t
 	}
 }
 
+func TestEventReminderPreferenceAddsPushOnlyForEnabledOccurrence(t *testing.T) {
+	store := &reminderRecipientStoreStub{snapshot: notifications.EventReminderSnapshot{EventID: 42, UserIDs: []uint{7, 7}}}
+	service := notifications.NewEventReminderRecipientService(store, notifications.NewEventReminderPreferenceReader(true))
+	for _, offset := range notifications.DefaultEventReminderOffsetsMinutes() {
+		result, err := service.Resolve(context.Background(), 42, offset)
+		want := []notifications.EventReminderRecipient{{UserID: 7, Channels: []string{notifications.ChannelInApp, notifications.ChannelPush}}}
+		if err != nil || !reflect.DeepEqual(result.Recipients, want) {
+			t.Fatalf("интервал %d: получено %#v, ошибка %v", offset, result.Recipients, err)
+		}
+	}
+	result, err := service.Resolve(context.Background(), 42, 30)
+	if err != nil || len(result.Recipients) != 0 {
+		t.Fatalf("для отключённого напоминания получено %#v, ошибка %v", result.Recipients, err)
+	}
+}
+
 func TestEventReminderRecipientServiceDeduplicatesAndAppliesOffsetPreference(t *testing.T) {
 	start := time.Date(2036, 8, 30, 18, 0, 0, 0, time.UTC)
 	store := &reminderRecipientStoreStub{snapshot: notifications.EventReminderSnapshot{

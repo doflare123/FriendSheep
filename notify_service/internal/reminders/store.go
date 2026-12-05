@@ -219,11 +219,15 @@ func (s *Store) MaterializeJob(ctx context.Context, job Job, snapshot RecipientS
 		if _, exists := seenUsers[recipient.UserID]; exists {
 			continue
 		}
-		resolvedChannels, err := s.channels.Resolve(recipient.Channels)
+		regularChannelCodes, pushRequested := splitMaterializationChannels(recipient.Channels)
+		if pushRequested {
+			regularChannelCodes = append(regularChannelCodes, ChannelCodeInApp)
+		}
+		resolvedChannels, err := s.channels.Resolve(regularChannelCodes)
 		if err != nil {
 			return 0, err
 		}
-		if len(resolvedChannels) == 0 {
+		if len(resolvedChannels) == 0 && !pushRequested {
 			continue
 		}
 
@@ -233,6 +237,12 @@ func (s *Store) MaterializeJob(ctx context.Context, job Job, snapshot RecipientS
 		}
 		for _, channel := range resolvedChannels {
 			if err := insertDeliveryTargetTx(ctx, tx, notification.ID, channel.Code(), now); err != nil {
+				return 0, err
+			}
+		}
+		if pushRequested {
+			sendUntil := earlierTime(*lockedJob.WindowEndAt, *lockedJob.StartTime)
+			if err := insertPushDeliveryTargetsTx(ctx, tx, notification.ID, recipient.UserID, sendUntil, now); err != nil {
 				return 0, err
 			}
 		}
@@ -608,7 +618,7 @@ func insertDeliveryTargetTx(ctx context.Context, tx *sql.Tx, notificationID stri
 			notification_id, channel_code, state, attempt_count, next_attempt_at, lease_until, lease_token,
 			last_error_code, provider_message_id, idempotency_key, created_at, updated_at, delivered_at
 		) VALUES ($1, $2, $3, 0, $4, NULL, NULL, NULL, NULL, $5, $6, $6, $7)
-		ON CONFLICT (notification_id, channel_code) DO NOTHING`,
+		ON CONFLICT (idempotency_key) DO NOTHING`,
 		notificationID,
 		channelCode,
 		state,
@@ -621,6 +631,53 @@ func insertDeliveryTargetTx(ctx context.Context, tx *sql.Tx, notificationID stri
 		return fmt.Errorf("не удалось сохранить delivery target: %w", err)
 	}
 	return nil
+}
+
+func splitMaterializationChannels(codes []string) ([]string, bool) {
+	regular := make([]string, 0, len(codes))
+	pushRequested := false
+	for _, code := range codes {
+		if code == ChannelCodePush {
+			pushRequested = true
+			continue
+		}
+		regular = append(regular, code)
+	}
+	return regular, pushRequested
+}
+
+func insertPushDeliveryTargetsTx(ctx context.Context, tx *sql.Tx, notificationID string, userID uint64, sendUntil, now time.Time) error {
+	_, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO notify_service.notification_delivery_targets (
+			notification_id, channel_code, installation_id, binding_id, send_until,
+			state, attempt_count, next_attempt_at, lease_until, lease_token,
+			last_error_code, provider_message_id, idempotency_key, created_at, updated_at, delivered_at
+		)
+		SELECT $1::text, $2::varchar(64), installation_id, binding_id, $3,
+		       $4, 0, $5, NULL, NULL,
+		       NULL, NULL, concat('delivery:', $1::text, ':', $2::varchar(64), ':', installation_id, ':', binding_id::text), $5, $5, NULL
+		FROM notify_service.push_device_installations
+		WHERE state = 'active' AND user_id = $6
+		ON CONFLICT (idempotency_key) DO NOTHING`,
+		notificationID,
+		ChannelCodePush,
+		sendUntil,
+		DeliveryStatePending,
+		now,
+		int64(userID),
+	)
+	if err != nil {
+		return fmt.Errorf("не удалось сохранить push delivery targets: %w", err)
+	}
+	return nil
+}
+
+func earlierTime(left, right time.Time) time.Time {
+	if left.Before(right) {
+		return left
+	}
+	return right
 }
 
 func nextDeliveryAttemptAt(state string, now time.Time) any {

@@ -144,7 +144,7 @@ func (s *Server) initRouters() {
 		middlewares.NewInternalTokenMiddleware(s.cfg.NotifyServiceToken),
 	)
 	reminderRecipientStore := notifications.NewGORMEventReminderRecipientStore(s.postgres)
-	reminderPreferenceReader := notifications.NewDefaultEventReminderPreferenceReader()
+	reminderPreferenceReader := notifications.NewEventReminderPreferenceReader(s.cfg.NotifyPushRemindersEnabled)
 	reminderRecipientService := notifications.NewEventReminderRecipientService(reminderRecipientStore, reminderPreferenceReader)
 	reminderRecipientH := handlers.NewEventReminderRecipientsHandler(reminderRecipientService)
 	routes.RegisterInternalEventReminderRecipientRoutes(

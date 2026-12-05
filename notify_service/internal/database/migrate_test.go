@@ -2,9 +2,12 @@ package database
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestMigrationVersion(t *testing.T) {
@@ -69,12 +72,12 @@ func TestMigratePostgresIsIdempotent(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*)
 		FROM notify_service.schema_migrations
-		WHERE version IN (1, 2, 3, 4, 5, 6)
+		WHERE version IN (1, 2, 3, 4, 5, 6, 7)
 	`).Scan(&count); err != nil {
 		t.Fatalf("не удалось прочитать историю миграций: %v", err)
 	}
-	if count != 6 {
-		t.Fatalf("число записей миграций 1–6 = %d, ожидалось 6", count)
+	if count != 7 {
+		t.Fatalf("число записей миграций 1–7 = %d, ожидалось 7", count)
 	}
 
 	for _, table := range []string{
@@ -103,6 +106,60 @@ func TestMigratePostgresIsIdempotent(t *testing.T) {
 		}
 		if !exists {
 			t.Errorf("миграции не создали таблицу notify_service.%s", table)
+		}
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var notificationID string
+	if err := tx.QueryRowContext(ctx, `
+		WITH fixture AS (SELECT gen_random_uuid()::text AS id)
+		INSERT INTO notify_service.notifications
+		    (id, user_id, kind, resource_type, resource_id, payload, reminder_offset_minutes,
+		     schedule_revision, idempotency_key, created_at, updated_at)
+		SELECT id, 1, 'event_reminder', 'event', 1, '{}', 60, 1, id, now(), now() FROM fixture
+		RETURNING id`).Scan(&notificationID); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		channel, key, installation, constraint string
+	}{
+		{channel: "in_app", key: "in-app"},
+		{channel: "in_app", key: "in-app-duplicate", constraint: "notification_delivery_targets_unique_channel"},
+		{channel: "push", key: "push-1", installation: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
+		{channel: "push", key: "push-2", installation: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA"},
+		{channel: "push", key: "push-duplicate", installation: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", constraint: "notification_delivery_targets_unique_device_channel"},
+		{channel: "push", key: "push-no-device", constraint: "notification_delivery_targets_device_fields_check"},
+	} {
+		if _, err := tx.ExecContext(ctx, "SAVEPOINT target_fixture"); err != nil {
+			t.Fatal(err)
+		}
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO notify_service.notification_delivery_targets
+			    (notification_id, channel_code, idempotency_key, state, next_attempt_at,
+			     installation_id, binding_id, send_until, created_at, updated_at)
+			VALUES ($1, $2, $3, 'pending', now(), NULLIF($4, ''),
+			        CASE WHEN $4 <> '' THEN '57afdbca-ff77-4e8d-a693-166c841402f1'::uuid END,
+			        CASE WHEN $4 <> '' THEN now() END, now(), now())`,
+			notificationID, tc.channel, notificationID+":"+tc.key, tc.installation)
+		if tc.constraint == "" {
+			if err != nil {
+				t.Fatalf("создание цели %s: %v", tc.key, err)
+			}
+		} else {
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.ConstraintName != tc.constraint {
+				t.Fatalf("создание цели %s вернуло %v, ожидалось ограничение %s", tc.key, err, tc.constraint)
+			}
+			if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT target_fixture"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "RELEASE SAVEPOINT target_fixture"); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

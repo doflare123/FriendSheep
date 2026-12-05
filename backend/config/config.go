@@ -26,6 +26,7 @@ type Config struct {
 	NotifyServiceHTTPTimeout   time.Duration      `mapstructure:"NOTIFY_SERVICE_HTTP_TIMEOUT"`
 	NotifyPushProviderProject  string             `mapstructure:"NOTIFY_PUSH_PROVIDER_PROJECT"`
 	NotifyPushEnvironment      string             `mapstructure:"NOTIFY_PUSH_ENVIRONMENT"`
+	NotifyPushRemindersEnabled bool               `mapstructure:"NOTIFY_EVENT_REMINDER_PUSH_ENABLED"`
 	UniquePeople               UniquePeopleConfig `mapstructure:",squash"`
 	Auth                       AuthConfig         `mapstructure:",squash"`
 	LogLevel                   string             `mapstructure:"LOG_LEVEL"`

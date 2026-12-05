@@ -6,7 +6,10 @@ import (
 	"time"
 )
 
-const ChannelInApp = "in_app"
+const (
+	ChannelInApp = "in_app"
+	ChannelPush  = "push"
+)
 
 const (
 	EventReminderOffset24Hours = 1440
@@ -47,20 +50,30 @@ type EventReminderPreferenceReader interface {
 	ReadEventReminderPreference(ctx context.Context, userID uint, eventID uint, reminderOffsetMinutes int) (EventReminderPreferenceDecision, error)
 }
 
-type DefaultEventReminderPreferenceReader struct{}
-
-func NewDefaultEventReminderPreferenceReader() EventReminderPreferenceReader {
-	return DefaultEventReminderPreferenceReader{}
+type DefaultEventReminderPreferenceReader struct {
+	pushEnabled bool
 }
 
-func (DefaultEventReminderPreferenceReader) ReadEventReminderPreference(_ context.Context, _ uint, _ uint, offset int) (EventReminderPreferenceDecision, error) {
+func NewDefaultEventReminderPreferenceReader() EventReminderPreferenceReader {
+	return NewEventReminderPreferenceReader(false)
+}
+
+func NewEventReminderPreferenceReader(pushEnabled bool) EventReminderPreferenceReader {
+	return DefaultEventReminderPreferenceReader{pushEnabled: pushEnabled}
+}
+
+func (r DefaultEventReminderPreferenceReader) ReadEventReminderPreference(_ context.Context, _ uint, _ uint, offset int) (EventReminderPreferenceDecision, error) {
 	if offset <= 0 {
 		return EventReminderPreferenceDecision{}, ErrInvalidReminderOffset
 	}
 	if !IsDefaultReminderOffset(offset) {
 		return EventReminderPreferenceDecision{Enabled: false}, nil
 	}
-	return EventReminderPreferenceDecision{Enabled: true, Channels: []string{ChannelInApp}}, nil
+	channels := []string{ChannelInApp}
+	if r.pushEnabled {
+		channels = append(channels, ChannelPush)
+	}
+	return EventReminderPreferenceDecision{Enabled: true, Channels: channels}, nil
 }
 
 func IsDefaultReminderOffset(offset int) bool {

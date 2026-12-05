@@ -43,6 +43,7 @@ func TestEnvironmentBindingLoadsInfrastructureSettingsWithoutDotEnv(t *testing.T
 	} {
 		t.Setenv(key, value)
 	}
+	t.Setenv("NOTIFY_EVENT_REMINDER_PUSH_ENABLED", "true")
 
 	got, err := LoadConfig()
 	if err != nil {
@@ -66,5 +67,8 @@ func TestEnvironmentBindingLoadsInfrastructureSettingsWithoutDotEnv(t *testing.T
 	}
 	if got.S3 != (S3Storage{AccessKey: "access-key", SecretKey: "secret-key", Endpoint: "http://minio:9000", Region: "local", ContainerId: "local-container", Bucket: "friend-sheep"}) {
 		t.Fatalf("S3 из окружения = %#v", got.S3)
+	}
+	if !got.NotifyPushRemindersEnabled {
+		t.Fatal("флаг выбора push для напоминаний из окружения не загружен")
 	}
 }

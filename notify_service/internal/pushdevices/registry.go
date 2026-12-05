@@ -333,6 +333,19 @@ func (r *Registry) ResolveActiveAddress(ctx context.Context, installationID, bin
 }
 
 func (r *Registry) InvalidateAddress(ctx context.Context, installationID, bindingID string, userID uint64, version string) (bool, error) {
+	return invalidateAddress(ctx, r.db, installationID, bindingID, userID, version)
+}
+
+// InvalidateAddressTx применяет ту же проверку версии в транзакции результата доставки.
+func (r *Registry) InvalidateAddressTx(ctx context.Context, tx *sql.Tx, installationID, bindingID string, userID uint64, version string) (bool, error) {
+	return invalidateAddress(ctx, tx, installationID, bindingID, userID, version)
+}
+
+type addressInvalidationExecutor interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func invalidateAddress(ctx context.Context, executor addressInvalidationExecutor, installationID, bindingID string, userID uint64, version string) (bool, error) {
 	if !installationIDPattern.MatchString(installationID) || !validateUUIDv4(bindingID) ||
 		!validateUUIDv4(version) || userID == 0 || userID > math.MaxInt64 {
 		return false, domainError(ErrorCodeInvalidRequest, nil)
@@ -341,7 +354,7 @@ func (r *Registry) InvalidateAddress(ctx context.Context, installationID, bindin
 	if err != nil {
 		return false, wrapStoreError("не удалось создать версию инвалидизации адреса", err)
 	}
-	result, err := r.db.ExecContext(ctx, `
+	result, err := executor.ExecContext(ctx, `
 		UPDATE notify_service.push_device_installations
 		SET state = $6,
 		    version = $5::uuid,

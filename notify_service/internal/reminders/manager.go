@@ -29,13 +29,29 @@ type Manager struct {
 }
 
 func NewManager(cfg config.Config, logger *slog.Logger, db *sql.DB, transport http.RoundTripper) *Manager {
+	manager, err := NewManagerWithPush(cfg, logger, db, transport, nil, PushDispatchDependencies{})
+	if err != nil {
+		panic(err)
+	}
+	return manager
+}
+
+func NewManagerWithPush(cfg config.Config, logger *slog.Logger, db *sql.DB, transport http.RoundTripper, sender PushSender, push PushDispatchDependencies) (*Manager, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	client := NewHTTPClient(cfg.MonolithBaseURL, cfg.InternalToken, cfg.MonolithHTTPTimeout, transport)
-	registry, err := NewChannelRegistry(InAppChannel{})
+	channels := []DeliveryChannel{InAppChannel{}}
+	if sender != nil {
+		channel, err := NewPushChannel(sender)
+		if err != nil {
+			return nil, err
+		}
+		channels = append(channels, channel)
+	}
+	registry, err := NewChannelRegistry(channels...)
 	if err != nil {
-		panic(err)
+		return nil, err
 	}
 	store := NewStore(db, registry)
 	clock := SystemClock{}
@@ -67,17 +83,15 @@ func NewManager(cfg config.Config, logger *slog.Logger, db *sql.DB, transport ht
 		),
 		done: make(chan struct{}),
 	}
-	manager.dispatcher = NewDispatcher(
-		logger,
-		store,
-		registry,
-		clock,
-		delaySource,
-		workerBackoff,
-		cfg.JobLeaseDuration,
-		cfg.WorkerScanInterval,
-	)
-	return manager
+	if sender == nil {
+		manager.dispatcher = NewDispatcher(logger, store, registry, clock, delaySource, workerBackoff, cfg.JobLeaseDuration, cfg.WorkerScanInterval)
+	} else {
+		manager.dispatcher, err = NewDispatcherWithPush(logger, store, registry, clock, delaySource, workerBackoff, cfg.JobLeaseDuration, cfg.WorkerScanInterval, push)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return manager, nil
 }
 
 func (m *Manager) Start(parent context.Context) error {
