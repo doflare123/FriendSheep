@@ -81,6 +81,20 @@ func newHandler(logger *slog.Logger, readiness Readiness, notifications Notifica
 	})
 	if notifications != nil {
 		internal := http.NewServeMux()
+		if metrics, ok := notifications.(interface {
+			PushMetrics(context.Context) (reminders.PushMetrics, error)
+		}); ok {
+			internal.HandleFunc("GET /internal/v1/push/metrics", func(w http.ResponseWriter, r *http.Request) {
+				ctx, cancel := context.WithTimeout(r.Context(), readinessTimeout)
+				defer cancel()
+				snapshot, err := metrics.PushMetrics(ctx)
+				if err != nil {
+					writeError(w, http.StatusServiceUnavailable, "push_metrics_unavailable")
+					return
+				}
+				writeAnyJSON(w, http.StatusOK, snapshot)
+			})
+		}
 		internal.HandleFunc("GET /internal/v1/users/{userId}/notifications", func(w http.ResponseWriter, r *http.Request) {
 			userID, ok := parseUserID(w, r)
 			if !ok {

@@ -44,6 +44,7 @@ type Dispatcher struct {
 	leaseDuration time.Duration
 	scanInterval  time.Duration
 	push          *PushDispatchDependencies
+	pushCounters  pushCounters
 }
 
 func NewDispatcher(logger *slog.Logger, store deliveryDispatcherStore, channels *ChannelRegistry, clock Clock, delaySource DelaySource, retryBackoff ExponentialBackoff, leaseDuration time.Duration, scanInterval time.Duration) *Dispatcher {
@@ -187,7 +188,7 @@ func (d *Dispatcher) processPush(ctx context.Context, target DeliveryTarget, cha
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return d.retryDelivery(ctx, target, ErrorCodePushAdmission)
+		return d.retryDelivery(ctx, target, ErrorCodePushAdmission, 0)
 	}
 	if !found {
 		return d.pushStore.MarkPushDeliveryTerminal(ctx, target, ErrorCodePushBindingInactive, d.clock.Now())
@@ -208,7 +209,7 @@ func (d *Dispatcher) processPush(ctx context.Context, target DeliveryTarget, cha
 	case PushGateBindingInactive:
 		return d.pushStore.MarkPushDeliveryTerminal(ctx, target, ErrorCodePushBindingInactive, d.clock.Now())
 	case PushGateAddressChanged:
-		return d.retryDelivery(ctx, target, ErrorCodePushAddressChanged)
+		return d.retryDelivery(ctx, target, ErrorCodePushAddressChanged, 0)
 	default:
 		return errors.New("неизвестный результат допуска push delivery")
 	}
@@ -234,6 +235,7 @@ func (d *Dispatcher) processPush(ctx context.Context, target DeliveryTarget, cha
 	})
 	cancel()
 	if deliveryErr == nil {
+		d.pushCounters.accepted.Add(1)
 		if err := d.pushStore.MarkPushDeliveryDelivered(ctx, target, result, d.clock.Now()); err != nil {
 			return err
 		}
@@ -246,6 +248,7 @@ func (d *Dispatcher) processPush(ctx context.Context, target DeliveryTarget, cha
 
 	var typedError *DeliveryError
 	if errors.As(deliveryErr, &typedError) && typedError.InvalidAddress {
+		d.pushCounters.invalidAddress.Add(1)
 		errorCode := typedError.Code
 		if errorCode == "" {
 			errorCode = ErrorCodePushAddressInvalid
@@ -262,18 +265,27 @@ func (d *Dispatcher) processPush(ctx context.Context, target DeliveryTarget, cha
 	}
 
 	if errors.Is(deliveryErr, context.DeadlineExceeded) {
-		return d.retryDelivery(ctx, target, ErrorCodeTimeout)
+		d.pushCounters.temporary.Add(1)
+		return d.retryDelivery(ctx, target, ErrorCodeTimeout, 0)
 	}
 	errorCode, retryable := classifyDeliveryError(deliveryErr)
 	if !retryable {
+		d.pushCounters.rejected.Add(1)
+		d.logger.Error("отправитель отклонил push", "error_code", errorCode)
 		return d.pushStore.MarkPushDeliveryTerminal(ctx, target, errorCode, d.clock.Now())
 	}
-	return d.retryDelivery(ctx, target, errorCode)
+	d.pushCounters.temporary.Add(1)
+	var retryAfter time.Duration
+	if typedError != nil {
+		retryAfter = typedError.RetryAfter
+	}
+	return d.retryDelivery(ctx, target, errorCode, retryAfter)
 }
 
-func (d *Dispatcher) retryDelivery(ctx context.Context, target DeliveryTarget, errorCode string) error {
+func (d *Dispatcher) retryDelivery(ctx context.Context, target DeliveryTarget, errorCode string, retryAfter time.Duration) error {
 	now := d.clock.Now()
-	nextAttempt := now.Add(d.retryBackoff.Delay(target.AttemptCount))
+	nextAttempt := now.Add(max(retryAfter, d.retryBackoff.Delay(target.AttemptCount)))
+	d.logger.Warn("временная ошибка push", "error_code", errorCode, "attempt", target.AttemptCount)
 	if target.SendUntil != nil && !nextAttempt.Before(*target.SendUntil) {
 		return d.pushStore.MarkPushDeliveryTerminal(ctx, target, ErrorCodePushDeliveryExpired, now)
 	}

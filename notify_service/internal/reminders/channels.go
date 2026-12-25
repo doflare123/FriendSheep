@@ -26,6 +26,7 @@ type DeliveryRequest struct {
 type DeliveryError struct {
 	Code           string
 	Retryable      bool
+	RetryAfter     time.Duration
 	Terminal       bool
 	InvalidAddress bool
 	Cause          error
@@ -141,8 +142,7 @@ type PushSender interface {
 	Send(context.Context, PushMessage) (DeliveryResult, error)
 }
 
-// PushChannel формирует нейтральное сообщение. Реальный provider adapter и его
-// credentials намеренно не входят в четвёртый заход.
+// PushChannel формирует нейтральное сообщение для экрана блокировки.
 type PushChannel struct {
 	sender PushSender
 }

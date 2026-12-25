@@ -72,6 +72,7 @@ type Config struct {
 	JobLeaseDuration           time.Duration
 	SourceBatchLimit           int
 	PushRegistry               *pushdevices.CryptoConfig
+	FCMEnabled                 bool
 }
 
 func LoadFromEnv() (Config, error) {
@@ -178,6 +179,13 @@ func Load(getenv Getenv) (Config, error) {
 		return Config{}, err
 	}
 	cfg.PushRegistry = registry
+	switch strings.TrimSpace(getenv("NOTIFY_FCM_ENABLED")) {
+	case "", "false":
+	case "true":
+		cfg.FCMEnabled = true
+	default:
+		return Config{}, errors.New("NOTIFY_FCM_ENABLED должен быть true или false")
+	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -259,6 +267,9 @@ func (c Config) Validate() error {
 	}
 	if c.UniquePeopleConcurrency < 1 || c.UniquePeopleConcurrency > maxUniquePeopleConcurrency {
 		return fmt.Errorf("NOTIFY_UNIQUE_PEOPLE_CONCURRENCY должен быть от 1 до %d", maxUniquePeopleConcurrency)
+	}
+	if c.FCMEnabled && c.PushRegistry == nil {
+		return errors.New("NOTIFY_FCM_ENABLED требует настроенного реестра устройств")
 	}
 	if c.PushRegistry != nil {
 		if err := c.PushRegistry.Validate(); err != nil {

@@ -13,6 +13,7 @@ import (
 	"notify_service/internal/bootstrap"
 	"notify_service/internal/config"
 	"notify_service/internal/database"
+	"notify_service/internal/fcm"
 	"notify_service/internal/httpserver"
 	"notify_service/internal/lifecycle"
 	"notify_service/internal/logging"
@@ -38,6 +39,13 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	var sender reminders.PushSender
+	if cfg.FCMEnabled {
+		sender, err = fcm.New(ctx, cfg.PushRegistry.AllowedScopes)
+		if err != nil {
+			return err
+		}
+	}
 
 	return bootstrap.Run(ctx, cfg, logger, bootstrap.Dependencies{
 		OpenDatabase: func(ctx context.Context, cfg config.Config) (bootstrap.Database, error) {
@@ -114,7 +122,7 @@ func run() error {
 					}
 				}()
 			}
-			reminderManager, err := reminders.NewManagerWithPush(cfg, logger, db, nil, nil, pushDispatch)
+			reminderManager, err := reminders.NewManagerWithPush(cfg, logger, db, nil, sender, pushDispatch)
 			if err != nil {
 				return err
 			}

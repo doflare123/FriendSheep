@@ -146,6 +146,32 @@ func TestRequestLogDoesNotExposeHeadersOrQuerySecrets(t *testing.T) {
 	}
 }
 
+type metricsStub struct{ notificationsStub }
+
+func (*metricsStub) PushMetrics(context.Context) (reminders.PushMetrics, error) {
+	return reminders.PushMetrics{Accepted: 2}, nil
+}
+
+func TestPushMetricsRequireInternalToken(t *testing.T) {
+	handler := httpserver.NewHandler(discardLogger(), nil, &metricsStub{}, "expected-token")
+	for _, token := range []string{"", "expected-token"} {
+		request := httptest.NewRequest(http.MethodGet, "/internal/v1/push/metrics", nil)
+		request.Header.Set("X-Internal-Token", token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if token == "" {
+			if response.Code != http.StatusUnauthorized {
+				t.Fatalf("доступ без токена: %d", response.Code)
+			}
+			continue
+		}
+		var snapshot reminders.PushMetrics
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &snapshot) != nil || snapshot.Accepted != 2 {
+			t.Fatalf("метрики push: %d %s", response.Code, response.Body)
+		}
+	}
+}
+
 func TestInternalInboxRoutesRequireInternalToken(t *testing.T) {
 	t.Parallel()
 

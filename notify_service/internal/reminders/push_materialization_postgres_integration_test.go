@@ -144,7 +144,7 @@ func TestStorePostgresPushTargetsRetryIndependentlyAcrossTwoDispatchers(t *testi
 		defer mu.Unlock()
 		calls[message.ProviderToken]++
 		if message.ProviderToken == installationTwo && calls[message.ProviderToken] == 1 {
-			return DeliveryResult{}, &DeliveryError{Code: ErrorCodeTimeout, Retryable: true}
+			return DeliveryResult{}, &DeliveryError{Code: "fcm_quota", Retryable: true, RetryAfter: time.Minute}
 		}
 		return DeliveryResult{ProviderMessageID: "accepted-" + message.ProviderToken}, nil
 	})
@@ -220,8 +220,21 @@ func TestStorePostgresPushTargetsRetryIndependentlyAcrossTwoDispatchers(t *testi
 	mu.Unlock()
 	assertReminderPushTargetStates(t, db, eventID, map[string]string{installationOne: DeliveryStateDelivered, installationTwo: DeliveryStateRetryWait})
 
-	if processed, err := newDispatcher(now.Add(time.Second)).ProcessNext(context.Background()); !processed || err != nil {
+	if processed, err := newDispatcher(now.Add(time.Minute - time.Second)).ProcessNext(context.Background()); processed || err != nil {
+		t.Fatalf("преждевременный повтор до Retry-After: processed=%t err=%v", processed, err)
+	}
+	retryWorker := newDispatcher(now.Add(time.Minute))
+	manager := Manager{dispatcher: retryWorker, store: store}
+	before, err := manager.PushMetrics(context.Background())
+	if err != nil || before.Queued < 1 {
+		t.Fatalf("метрики перед повтором: %+v, %v", before, err)
+	}
+	if processed, err := retryWorker.ProcessNext(context.Background()); !processed || err != nil {
 		t.Fatalf("повтор сбойной push-цели = processed:%t error:%v", processed, err)
+	}
+	after, err := manager.PushMetrics(context.Background())
+	if err != nil || after.Accepted != 1 || after.Queued != before.Queued-1 {
+		t.Fatalf("метрики после повтора: %+v, %v", after, err)
 	}
 	mu.Lock()
 	defer mu.Unlock()

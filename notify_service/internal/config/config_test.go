@@ -65,6 +65,13 @@ func TestLoadKeepsPushRegistryDisabledWhenItsEntireConfigurationIsAbsent(t *test
 	if err != nil {
 		t.Fatalf("Load() отклонил конфигурацию с выключенным push-реестром: %v", err)
 	}
+	if cfg.FCMEnabled {
+		t.Fatal("внешняя отправка включена по умолчанию")
+	}
+	cfg.FCMEnabled = true
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("включение FCM без реестра должно отклоняться")
+	}
 	if cfg.PushRegistry != nil {
 		t.Fatalf("PushRegistry = %#v, ожидался nil при отсутствии всей группы переменных", cfg.PushRegistry)
 	}
@@ -91,6 +98,16 @@ func TestLoadRequiresCompleteAndDistinctPushRegistryConfiguration(t *testing.T) 
 	if cfg.PushRegistry == nil {
 		t.Fatal("Load() не собрал конфигурацию push-реестра")
 	}
+	base["NOTIFY_FCM_ENABLED"] = "true"
+	enabled, err := config.Load(mapEnvironment(base))
+	if err != nil || !enabled.FCMEnabled {
+		t.Fatalf("включение FCM: %v", err)
+	}
+	base["NOTIFY_FCM_ENABLED"] = "maybe"
+	if _, err := config.Load(mapEnvironment(base)); err == nil {
+		t.Fatal("принято неверное значение NOTIFY_FCM_ENABLED")
+	}
+	delete(base, "NOTIFY_FCM_ENABLED")
 	if cfg.PushRegistry.EncryptionKeyID != "key-2026-11" || len(cfg.PushRegistry.EncryptionKey) != 32 || len(cfg.PushRegistry.TokenFingerprintKey) != 32 || len(cfg.PushRegistry.OperationFingerprintKey) != 32 || len(cfg.PushRegistry.AllowedScopes) != 2 {
 		t.Fatalf("PushRegistry содержит неверные данные: %#v", cfg.PushRegistry)
 	}
