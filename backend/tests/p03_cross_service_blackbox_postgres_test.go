@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -166,7 +167,14 @@ func startNotifyServiceWithStateForBlackBox(t *testing.T, dsn string, monolithUR
 		executableName += ".exe"
 	}
 	executable := filepath.Join(t.TempDir(), executableName)
-	build := exec.Command("go", "build", "-buildvcs=false", "-o", executable, ".")
+	usePushTestRuntime := slices.ContainsFunc(extraEnv, func(value string) bool {
+		return strings.HasPrefix(value, "PUSH_TEST_FCM_URL=")
+	})
+	buildArgs := []string{"build", "-buildvcs=false", "-o", executable, "."}
+	if usePushTestRuntime {
+		buildArgs = []string{"test", "-c", "-buildvcs=false", "-o", executable, "."}
+	}
+	build := exec.Command("go", buildArgs...)
 	build.Dir = notifyRoot
 	build.Stdout = io.Discard
 	build.Stderr = io.Discard
@@ -175,7 +183,11 @@ func startNotifyServiceWithStateForBlackBox(t *testing.T, dsn string, monolithUR
 	}
 
 	runContext, cancel := context.WithCancel(context.Background())
-	command := exec.CommandContext(runContext, executable)
+	var args []string
+	if usePushTestRuntime {
+		args = []string{"-test.run=^TestPushServerProcess$"}
+	}
+	command := exec.CommandContext(runContext, executable, args...)
 	command.Dir = notifyRoot
 	command.Stdout = io.Discard
 	command.Stderr = io.Discard
@@ -192,7 +204,12 @@ func startNotifyServiceWithStateForBlackBox(t *testing.T, dsn string, monolithUR
 		"NOTIFY_WORKER_RETRY_MAX_BACKOFF=200ms",
 		"NOTIFY_MONOLITH_HTTP_TIMEOUT=2s",
 		"NOTIFY_JOB_LEASE_DURATION=5s",
+		"NOTIFY_FCM_ENABLED=false",
 	)
+	if usePushTestRuntime {
+		dir := filepath.Dir(executable)
+		command.Env = append(command.Env, "TMPDIR="+dir, "TEMP="+dir, "TMP="+dir)
+	}
 	command.Env = append(command.Env, extraEnv...)
 	if err := command.Start(); err != nil {
 		cancel()

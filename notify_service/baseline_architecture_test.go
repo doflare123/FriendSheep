@@ -1,14 +1,16 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestLegacyMonolithCouplingArtifactsAreRemoved(t *testing.T) {
@@ -38,12 +40,38 @@ func TestLegacyMonolithCouplingArtifactsAreRemoved(t *testing.T) {
 	}
 }
 
+func TestLocalEnvIsIgnoredAndUntracked(t *testing.T) {
+	t.Parallel()
+
+	root := notifyServiceRoot(t)
+	git := func(args ...string) string {
+		t.Helper()
+		safe := "safe.directory=" + filepath.ToSlash(filepath.Dir(root))
+		cmd := exec.Command("git", append([]string{"-c", safe}, args...)...)
+		cmd.Dir = root
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("проверка .env через git %s: %v", args[0], err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if git("ls-files", "--cached", "--", ".env") != "" {
+		t.Fatal("локальный .env не должен отслеживаться Git")
+	}
+	// Проверяем правило даже в чистом каталоге, где локальный файл отсутствует.
+	rule := git("check-ignore", "--no-index", "--verbose", "--", ".env")
+	source, rest, _ := strings.Cut(rule, ":")
+	_, pattern, _ := strings.Cut(rest, ":")
+	if filepath.Base(source) != ".gitignore" || strings.HasPrefix(pattern, "!") {
+		t.Fatal(".env должен исключаться правилом проекта в .gitignore")
+	}
+}
+
 func TestCredentialFilesAreNotPresentInServiceTree(t *testing.T) {
 	t.Parallel()
 
 	root := notifyServiceRoot(t)
 	secretPaths := []string{
-		".env",
 		"firebase-credentials.json",
 		filepath.Join("db", "key.json"),
 	}
@@ -112,50 +140,36 @@ func TestLegacyComposeKeepsNotifyServiceIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("не удалось прочитать устаревшую конфигурацию compose: %v", err)
 	}
-	serviceBlock := composeServiceBlock(t, string(contents), "notify_service")
-
-	if !strings.Contains(serviceBlock, "NOTIFY_DATABASE_URL") {
-		t.Fatal("блок notify_service в устаревшей конфигурации compose не содержит отдельный NOTIFY_DATABASE_URL")
+	var compose struct {
+		Services struct {
+			Notify struct {
+				Environment map[string]string `yaml:"environment"`
+				DependsOn   map[string]struct {
+					Condition string `yaml:"condition"`
+				} `yaml:"depends_on"`
+				EnvFile yaml.Node `yaml:"env_file"`
+				Volumes []string  `yaml:"volumes"`
+			} `yaml:"notify_service"`
+		} `yaml:"services"`
 	}
-	for marker, explanation := range map[string]string{
-		"../notify_service/.env": "монтирование старого .env",
-		"env_file:":              "чтение старого env_file",
-		"depends_on:":            "зависимость от контейнеров монолита или Telegram",
-	} {
-		if strings.Contains(serviceBlock, marker) {
-			t.Errorf("блок notify_service в устаревшей конфигурации compose содержит запрещённое поведение: %s", explanation)
+	if err := yaml.Unmarshal(contents, &compose); err != nil {
+		t.Fatal(err)
+	}
+	service := compose.Services.Notify
+	if service.Environment["NOTIFY_DATABASE_URL"] == "" {
+		t.Fatal("notify_service требует отдельный NOTIFY_DATABASE_URL")
+	}
+	if len(service.DependsOn) != 1 || service.DependsOn["notify_db"].Condition != "service_healthy" {
+		t.Error("notify_service должен ожидать готовности только собственной БД notify_db")
+	}
+	if service.EnvFile.Kind != 0 {
+		t.Error("notify_service не должен подключать env_file")
+	}
+	for _, mount := range service.Volumes {
+		if strings.Contains(mount, "../notify_service/.env") {
+			t.Error("notify_service не должен монтировать локальный .env")
 		}
 	}
-}
-
-func composeServiceBlock(t *testing.T, contents, service string) string {
-	t.Helper()
-
-	header := "  " + service + ":"
-	var lines []string
-	inside := false
-	scanner := bufio.NewScanner(strings.NewReader(contents))
-	for scanner.Scan() {
-		line := strings.TrimSuffix(scanner.Text(), "\r")
-		if line == header {
-			inside = true
-			lines = append(lines, line)
-			continue
-		}
-		if inside && strings.HasPrefix(line, "  ") && !strings.HasPrefix(line, "    ") && strings.HasSuffix(strings.TrimSpace(line), ":") {
-			break
-		}
-		if inside {
-			lines = append(lines, line)
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		t.Fatalf("не удалось разобрать устаревшую конфигурацию compose: %v", err)
-	}
-	if !inside {
-		t.Fatalf("в устаревшей конфигурации compose отсутствует блок сервиса %q", service)
-	}
-	return strings.Join(lines, "\n")
 }
 
 func notifyServiceRoot(t *testing.T) string {

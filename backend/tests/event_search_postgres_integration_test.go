@@ -26,7 +26,7 @@ func TestEventDiscoveryAgeCountAndCityOrderPostgres(t *testing.T) {
 	if err := db.Model(&eventmodels.AgeLimit{}).Where("id = ?", 1).Update("name", "12+").Error; err != nil {
 		t.Fatal(err)
 	}
-	adult := eventmodels.AgeLimit{Name: "18+"}
+	adult := eventmodels.AgeLimit{ID: 2, Name: "18+"}
 	if err := db.Create(&adult).Error; err != nil {
 		t.Fatal(err)
 	}
