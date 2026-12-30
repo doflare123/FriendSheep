@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"friendship/config"
 	"friendship/email"
+	"friendship/identity"
 	"friendship/logger"
 	"friendship/models"
 	"friendship/models/dto"
 	session "friendship/sessions"
 	"friendship/utils"
 	"math/rand"
+	"strings"
 	"time"
 )
 
@@ -42,6 +44,7 @@ var (
 	ErrSessionTypeMismatch  = errors.New("тип сессии не совпадает")
 	ErrSessionEmailMismatch = errors.New("email сессии не совпадает")
 	ErrInvalidCode          = errors.New("неверный код")
+	ErrInvalidName          = errors.New("недопустимые символы или длина имени")
 	ErrTooManyAttempts      = errors.New("превышено количество попыток ввода кода, сессия удалена")
 	ErrUserAlreadyExists    = errors.New("пользователь с таким email уже существует")
 	ErrUserNotFound         = errors.New("пользователь не найден")
@@ -121,6 +124,10 @@ func NewRegisterSrvWithEmailSender(
 }
 
 func (s *regService) CreateUser(ctx context.Context, input CreateUserInput) (*dto.AuthResponse, error) {
+	if !identity.ValidRegistrationName(input.Name) {
+		return nil, ErrInvalidName
+	}
+	input.Name = strings.Trim(input.Name, " ")
 	birthday, err := parseOptionalBirthday(input.Birthday)
 	if err != nil {
 		return nil, err

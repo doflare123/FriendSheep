@@ -230,7 +230,11 @@ func InitServer() (*Server, error) {
 		b.WriteString("<html><head><meta charset=\"utf-8\"><title>Runbooks</title></head><body>")
 		b.WriteString("<h1>Runbooks</h1><ul>")
 		for _, item := range items {
-			b.WriteString("<li><a href=\"/docs/runbooks/" + item + "\">" + item + "</a></li>")
+			b.WriteString("<li><a href=\"/docs/runbooks/")
+			b.WriteString(item)
+			b.WriteString("\">")
+			b.WriteString(item)
+			b.WriteString("</a></li>")
 		}
 		b.WriteString("</ul><p><a href=\"/swagger/index.html\">Back to Swagger</a></p></body></html>")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(b.String()))

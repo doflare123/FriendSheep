@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"friendship/identity"
+
 	"github.com/google/uuid"
 	_ "golang.org/x/image/webp"
 )
@@ -270,8 +272,8 @@ func normalizeProfilePatch(patch ProfilePatch, now time.Time) (ProfilePatch, err
 		return ProfilePatch{}, ErrInvalidProfile
 	}
 	if patch.Name != nil {
-		value := strings.TrimSpace(*patch.Name)
-		if !utf8.ValidString(value) || utf8.RuneCountInString(value) < 1 || utf8.RuneCountInString(value) > 100 {
+		value := strings.Trim(*patch.Name, " ")
+		if !identity.ValidName(value) || utf8.RuneCountInString(value) > 100 {
 			return ProfilePatch{}, ErrInvalidProfile
 		}
 		patch.Name = &value

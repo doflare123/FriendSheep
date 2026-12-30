@@ -3696,6 +3696,82 @@
                 }
             }
         },
+        "/api/v2/users/search": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Начальный @ переключает поиск на us. Регистр не учитывается. Сначала точное совпадение, затем префикс, затем подстрока по позиции, длине поля и ID. Сам пользователь исключён. Каждый результат содержит isPrivate. Только у закрытых профилей он равен true. При открытии чужого закрытого профиля сервер вернёт 403 profile_closed.\nПосторонние символы игнорируются, пустой результат очистки даёт 400. Для имени разрешены буквы, цифры, пробел, дефис и подчёркивание, для us — латинские буквы ASCII, цифры ASCII и подчёркивание.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Поиск пользователей по имени или @us",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "До 512 байт до очистки, до 100 символов имени или 32 символов us после очистки",
+                        "name": "q",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "maximum": 10000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Номер страницы",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Размер страницы",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/users.SearchResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v2/users/{identifier}": {
             "get": {
                 "security": [
@@ -6066,6 +6142,49 @@
                 },
                 "us": {
                     "type": "string"
+                }
+            }
+        },
+        "users.SearchItem": {
+            "type": "object",
+            "required": [
+                "isPrivate"
+            ],
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "image": {
+                    "type": "string"
+                },
+                "isPrivate": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "us": {
+                    "type": "string"
+                }
+            }
+        },
+        "users.SearchResult": {
+            "type": "object",
+            "properties": {
+                "hasMore": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/users.SearchItem"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "page": {
+                    "type": "integer"
                 }
             }
         },

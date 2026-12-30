@@ -295,6 +295,8 @@ func authenticatedRateLimitPolicies(method, path string) []rateLimitPolicy {
 func authenticatedRateLimitPoliciesWithCatalog(method, path string, catalog rateLimitCatalog) []rateLimitPolicy {
 	key := method + " " + path
 	switch key {
+	case http.MethodGet + " /api/v2/users/search":
+		return []rateLimitPolicy{userPolicy(catalog, "users-search-user")}
 	case http.MethodPost + " /api/v2/sub/UploadImg",
 		http.MethodPut + " /api/v2/users/me/profile/image":
 		return []rateLimitPolicy{userPolicy(catalog, "image-upload-user")}

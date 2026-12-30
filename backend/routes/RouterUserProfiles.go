@@ -6,6 +6,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func RegisterUserSearchRoutes(router *gin.Engine, handler *handlers.UserSearchHandler, jwtAuth gin.HandlerFunc) {
+	router.GET("/api/v2/users/search", jwtAuth, handler.Search)
+}
+
 func RegisterUserProfileRoutes(router *gin.Engine, handler *handlers.UserProfileHandler, jwtAuth gin.HandlerFunc) {
 	group := router.Group("/api/v2/users")
 	group.Use(jwtAuth)

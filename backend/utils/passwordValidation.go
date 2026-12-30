@@ -1,7 +1,7 @@
 package utils
 
 import (
-	"regexp"
+	"friendship/identity"
 
 	"github.com/go-playground/validator/v10"
 )
@@ -28,14 +28,5 @@ func PasswordValidation(fl validator.FieldLevel) bool {
 }
 
 func ValidateNameTag(fl validator.FieldLevel) bool {
-	name := fl.Field().String()
-
-	if name == "" {
-		return false
-	}
-
-	// Паттерн для разрешенных символов: буквы (латиница и кириллица), цифры, пробелы, дефисы, подчеркивания
-	allowedPattern := regexp.MustCompile(`^[a-zA-Zа-яА-ЯёЁ0-9\s\-_]+$`)
-
-	return allowedPattern.MatchString(name)
+	return identity.ValidRegistrationName(fl.Field().String())
 }

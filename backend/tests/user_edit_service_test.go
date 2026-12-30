@@ -89,6 +89,8 @@ func TestEditServiceValidatesExactProfileTextBoundaries(t *testing.T) {
 		{"name 100 unicode", users.ProfilePatch{Name: stringPtr(strings.Repeat("я", 100))}, true},
 		{"name 101 unicode", users.ProfilePatch{Name: stringPtr(strings.Repeat("я", 101))}, false},
 		{"blank name", users.ProfilePatch{Name: stringPtr(" \t ")}, false},
+		{"control in name", users.ProfilePatch{Name: stringPtr("Алиса\n")}, false},
+		{"markup in name", users.ProfilePatch{Name: stringPtr("<Алиса>")}, false},
 		{"status 500 unicode", users.ProfilePatch{Status: stringPtr(strings.Repeat("я", 500))}, true},
 		{"status 501 unicode", users.ProfilePatch{Status: stringPtr(strings.Repeat("я", 501))}, false},
 		{"empty status clears", users.ProfilePatch{Status: stringPtr("   ")}, true},

@@ -68,6 +68,8 @@ func (s *Server) initRouters() {
 	uniqueConfig.RetryMax = s.cfg.UniquePeople.RetryMax
 	statisticsService := statistics.NewService(statistics.NewGORMStoreWithUniquePeopleConfig(s.postgres, uniqueConfig))
 	profileService := users.NewProfileService(users.NewGORMProfileStore(s.postgres), statisticsService)
+	searchService := users.NewSearchService(users.NewGORMSearchStore(s.postgres))
+	routes.RegisterUserSearchRoutes(s.engine, handlers.NewUserSearchHandler(searchService), jwtMiddleware.RequireAuth())
 	routes.RegisterUserProfileRoutes(s.engine, handlers.NewUserProfileHandler(profileService), jwtMiddleware.RequireAuth())
 	editService := users.NewEditService(users.NewGORMEditStore(s.postgres), s.profileImages)
 	routes.RegisterUserEditRoutes(s.engine, handlers.NewUserEditHandler(editService), jwtMiddleware.RequireAuth())

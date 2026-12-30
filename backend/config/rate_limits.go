@@ -56,6 +56,8 @@ type RateLimitConfig struct {
 	EventsPopularIPLimit          int           `mapstructure:"RATE_LIMIT_EVENTS_POPULAR_IP_LIMIT"`
 	EventsPopularIPWindow         time.Duration `mapstructure:"RATE_LIMIT_EVENTS_POPULAR_IP_WINDOW"`
 	EventsSearchIPLimit           int           `mapstructure:"RATE_LIMIT_EVENTS_SEARCH_IP_LIMIT"`
+	UsersSearchLimit              int           `mapstructure:"RATE_LIMIT_USERS_SEARCH_USER_LIMIT"`
+	UsersSearchWindow             time.Duration `mapstructure:"RATE_LIMIT_USERS_SEARCH_USER_WINDOW"`
 	EventsSearchIPWindow          time.Duration `mapstructure:"RATE_LIMIT_EVENTS_SEARCH_IP_WINDOW"`
 	ReferencesReadIPLimit         int           `mapstructure:"RATE_LIMIT_REFERENCES_READ_IP_LIMIT"`
 	ReferencesReadIPWindow        time.Duration `mapstructure:"RATE_LIMIT_REFERENCES_READ_IP_WINDOW"`
@@ -120,6 +122,8 @@ func DefaultRateLimitConfig() RateLimitConfig {
 		EventsPopularIPLimit:          60,
 		EventsPopularIPWindow:         time.Minute,
 		EventsSearchIPLimit:           60,
+		UsersSearchLimit:              60,
+		UsersSearchWindow:             time.Minute,
 		EventsSearchIPWindow:          time.Minute,
 		ReferencesReadIPLimit:         120,
 		ReferencesReadIPWindow:        time.Minute,
@@ -170,6 +174,7 @@ func (c RateLimitConfig) PolicyCatalog() map[string]RateLimitPolicyQuota {
 		"password-change-session":    {Limit: c.PasswordChangeSessionLimit, Window: c.PasswordChangeSessionWindow},
 		"events-popular-ip":          {Limit: c.EventsPopularIPLimit, Window: c.EventsPopularIPWindow},
 		"events-search-ip":           {Limit: c.EventsSearchIPLimit, Window: c.EventsSearchIPWindow},
+		"users-search-user":          {Limit: c.UsersSearchLimit, Window: c.UsersSearchWindow},
 		"references-read-ip":         {Limit: c.ReferencesReadIPLimit, Window: c.ReferencesReadIPWindow},
 		"image-upload-user":          {Limit: c.ImageUploadUserLimit, Window: c.ImageUploadUserWindow},
 		"group-create-user":          {Limit: c.GroupCreateUserLimit, Window: c.GroupCreateUserWindow},
@@ -228,6 +233,7 @@ func applyConfigDefaults() {
 	setPolicyDefault("RATE_LIMIT_PASSWORD_CHANGE_SESSION_LIMIT", defaults.PasswordChangeSessionLimit, "RATE_LIMIT_PASSWORD_CHANGE_SESSION_WINDOW", defaults.PasswordChangeSessionWindow)
 	setPolicyDefault("RATE_LIMIT_EVENTS_POPULAR_IP_LIMIT", defaults.EventsPopularIPLimit, "RATE_LIMIT_EVENTS_POPULAR_IP_WINDOW", defaults.EventsPopularIPWindow)
 	setPolicyDefault("RATE_LIMIT_EVENTS_SEARCH_IP_LIMIT", defaults.EventsSearchIPLimit, "RATE_LIMIT_EVENTS_SEARCH_IP_WINDOW", defaults.EventsSearchIPWindow)
+	setPolicyDefault("RATE_LIMIT_USERS_SEARCH_USER_LIMIT", defaults.UsersSearchLimit, "RATE_LIMIT_USERS_SEARCH_USER_WINDOW", defaults.UsersSearchWindow)
 	setPolicyDefault("RATE_LIMIT_REFERENCES_READ_IP_LIMIT", defaults.ReferencesReadIPLimit, "RATE_LIMIT_REFERENCES_READ_IP_WINDOW", defaults.ReferencesReadIPWindow)
 	setPolicyDefault("RATE_LIMIT_IMAGE_UPLOAD_USER_LIMIT", defaults.ImageUploadUserLimit, "RATE_LIMIT_IMAGE_UPLOAD_USER_WINDOW", defaults.ImageUploadUserWindow)
 	setPolicyDefault("RATE_LIMIT_GROUP_CREATE_USER_LIMIT", defaults.GroupCreateUserLimit, "RATE_LIMIT_GROUP_CREATE_USER_WINDOW", defaults.GroupCreateUserWindow)

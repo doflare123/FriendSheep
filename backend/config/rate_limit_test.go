@@ -13,7 +13,7 @@ func TestDefaultRateLimitConfigUsesSafePositiveQuotas(t *testing.T) {
 	defaults := DefaultRateLimitConfig()
 	catalog := defaults.PolicyCatalog()
 
-	if got, want := len(catalog), 30; got != want {
+	if got, want := len(catalog), 31; got != want {
 		t.Fatalf("default policy count = %d, want %d", got, want)
 	}
 
@@ -27,6 +27,7 @@ func TestDefaultRateLimitConfigUsesSafePositiveQuotas(t *testing.T) {
 	}
 
 	assertDefaultQuota(t, catalog, "api-global-ip", 600, time.Minute)
+	assertDefaultQuota(t, catalog, "users-search-user", 60, time.Minute)
 	assertDefaultQuota(t, catalog, "auth-login-email", 10, 15*time.Minute)
 	assertDefaultQuota(t, catalog, "authenticated-write-user", 120, time.Minute)
 	assertDefaultQuota(t, catalog, "destructive-admin-user", 20, time.Hour)

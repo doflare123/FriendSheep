@@ -114,6 +114,7 @@ func TestAuthenticatedRateLimitPoliciesCoverImportantActiveRoutes(t *testing.T) 
 		path     string
 		wantName string
 	}{
+		{name: "user search", method: http.MethodGet, path: "/api/v2/users/search", wantName: "users-search-user"},
 		{name: "image upload", method: http.MethodPost, path: "/api/v2/sub/UploadImg", wantName: "image-upload-user"},
 		{name: "profile image upload", method: http.MethodPut, path: "/api/v2/users/me/profile/image", wantName: "image-upload-user"},
 		{name: "group create", method: http.MethodPost, path: "/api/v2/groups", wantName: "group-create-user"},
